@@ -79,11 +79,7 @@ class IndodanaHelper
     if (isset($requestHeaders['Authorization'])) {
       $requestHeaderAuthorization = $requestHeaders['Authorization'];
 
-      IndodanaLogger::info(sprintf(
-        '%s Using request header Authorization: %s',
-        $namespace,
-        $requestHeaderAuthorization
-      ));
+      IndodanaLogger::info(sprintf('%s Using request header Authorization', $namespace));
 
       return $requestHeaderAuthorization;
     }
@@ -91,20 +87,12 @@ class IndodanaHelper
     if (isset($requestHeaders['X-Signature'])) {
       $requestHeaderXSignature = $requestHeaders['X-Signature'];
 
-      IndodanaLogger::info(sprintf(
-        '%s Using request header X Signature: %s',
-        $namespace,
-        $requestHeaderXSignature
-      ));
+      IndodanaLogger::info(sprintf('%s Using request header X Signature', $namespace));
 
       return $requestHeaderXSignature;
     }
 
-    IndodanaLogger::info(sprintf(
-      '%s Using default auth token: %s',
-      $namespace,
-      $defaultAuthToken
-    ));
+    IndodanaLogger::info(sprintf('%s Using default (empty) auth token', $namespace));
 
     return $defaultAuthToken;
   }

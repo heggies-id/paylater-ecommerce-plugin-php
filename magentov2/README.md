@@ -4,8 +4,8 @@
 |---------|---------------|
 | 2.4.7   | 8.3 (8.2 is not supported) |
 | 2.4.8   | 8.3, 8.4 |
-| 2.4.9   | 8.5 |
-| 2.4.10  | 8.5 (based on 2.4.10-alpha, may change before GA) |
+| 2.4.9   | 8.5 (unverified, not covered by CI) |
+| 2.4.10  | 8.5 (unverified, based on 2.4.10-alpha) |
 
 Magento 2.4.6 or older, or Magento 2.4.7 on PHP 8.2, must use the previous MagentoV2 release
 (MagentoV2-1.0.2) from https://github.com/indodana-finance/paylater-ecommerce-plugin-php/releases

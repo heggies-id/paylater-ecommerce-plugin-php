@@ -8,6 +8,8 @@ use IndodanaCommon\IndodanaConstant;
 use IndodanaCommon\IndodanaHelper;
 use IndodanaCommon\IndodanaLogger;
 use Magento\Framework\DB\TransactionFactory;
+use Magento\Framework\Lock\LockManagerInterface;
+use Magento\Sales\Model\Order\Invoice;
 use Magento\Sales\Model\Order;
 use Magento\Sales\Model\OrderFactory;
 
@@ -24,7 +26,10 @@ class NotificationHandler
     private readonly Transaction $transaction,
     private readonly Data $helper,
     private readonly OrderFactory $orderFactory,
-    private readonly TransactionFactory $dbTransactionFactory
+    private readonly TransactionFactory $dbTransactionFactory,
+    private readonly LockManagerInterface $lockManager,
+    // Not used directly: defines INDODANA_LOG_DIR for IndodanaLogger
+    LogDirInitializer $logDirInitializer
   ) {
   }
 
@@ -34,7 +39,11 @@ class NotificationHandler
   public function handle(string $namespace): array
   {
     $requestHeaders = IndodanaHelper::getRequestHeaders();
-    IndodanaLogger::info(sprintf('%s Request headers: %s', $namespace, json_encode($requestHeaders)));
+    IndodanaLogger::info(sprintf(
+      '%s Request headers: %s',
+      $namespace,
+      json_encode($this->redactHeaders($requestHeaders))
+    ));
 
     // The webhook is server-to-server without CSRF protection, so this check is its only guard
     $authToken = IndodanaHelper::getAuthToken($requestHeaders, $namespace);
@@ -70,24 +79,61 @@ class NotificationHandler
       );
     }
 
-    // Indodana may send the same notification more than once. Invoice the order only once.
-    if ($order->hasInvoices()) {
-      IndodanaLogger::info(sprintf('%s Order %s is already invoiced, skipping', $namespace, $merchantOrderId));
-
-      return $this->respond('OK', 'OK', $namespace);
+    // Two notifications for the same order can arrive together: serialize them per order
+    $lockName = 'indodana_notify_' . $order->getIncrementId();
+    if (!$this->lockManager->lock($lockName, 10)) {
+      return $this->respond('REJECTED', "Order is being processed: {$merchantOrderId}", $namespace, 503);
     }
 
-    if (!$order->canInvoice()) {
-      return $this->respond(
-        'REJECTED',
-        "Order cannot be invoiced for merchant order id: {$merchantOrderId} (state: {$order->getState()})",
-        $namespace
-      );
-    }
+    try {
+      // Re-read inside the lock, so a notification that just finished is seen
+      $order = $this->findOrder($merchantOrderId);
 
-    $this->handleSuccessOrder($order);
+      // Indodana may send the same notification more than once. Invoice the order only once.
+      if ($order->hasInvoices()) {
+        IndodanaLogger::info(sprintf('%s Order %s is already invoiced, skipping', $namespace, $merchantOrderId));
+
+        return $this->respond('OK', 'OK', $namespace);
+      }
+
+      if (!$order->canInvoice()) {
+        IndodanaLogger::error(sprintf(
+          '%s Success notification for an order that cannot be invoiced: %s (state: %s)',
+          $namespace,
+          $merchantOrderId,
+          $order->getState()
+        ));
+
+        return $this->respond(
+          'REJECTED',
+          "Order cannot be invoiced for merchant order id: {$merchantOrderId} (state: {$order->getState()})",
+          $namespace
+        );
+      }
+
+      $this->handleSuccessOrder($order);
+    } catch (\Throwable $e) {
+      IndodanaLogger::error(sprintf('%s Error: %s', $namespace, $e->getMessage()));
+
+      // 500 so that Indodana retries
+      return $this->respond('REJECTED', 'Internal error', $namespace, 500);
+    } finally {
+      $this->lockManager->unlock($lockName);
+    }
 
     return $this->respond('OK', 'OK', $namespace);
+  }
+
+  private function redactHeaders(array $headers): array
+  {
+    $sensitive = ['authorization', 'x-signature', 'cookie'];
+    foreach ($headers as $name => $value) {
+      if (in_array(strtolower((string) $name), $sensitive, true)) {
+        $headers[$name] = '[REDACTED]';
+      }
+    }
+
+    return $headers;
   }
 
   /**
@@ -114,9 +160,9 @@ class NotificationHandler
   {
     $invoice = $order->prepareInvoice()
       ->setTransactionId($order->getId())
-      ->addComment('Transaction is successfully processed by Indodana')
-      ->register()
-      ->pay();
+      ->addComment('Transaction is successfully processed by Indodana');
+    $invoice->setRequestedCaptureCase(Invoice::CAPTURE_OFFLINE);
+    $invoice->register();
 
     $order->addCommentToStatusHistory(
       'Order on Indodana is successfully completed',
@@ -130,9 +176,12 @@ class NotificationHandler
       ->save();
   }
 
-  private function respond(string $status, string $message, string $namespace): array
+  private function respond(string $status, string $message, string $namespace, int $httpCode = 200): array
   {
     $response = ['status' => $status, 'message' => $message];
+    if ($httpCode !== 200) {
+      http_response_code($httpCode);
+    }
     IndodanaLogger::info(sprintf('%s Response: %s', $namespace, json_encode($response)));
 
     return $response;

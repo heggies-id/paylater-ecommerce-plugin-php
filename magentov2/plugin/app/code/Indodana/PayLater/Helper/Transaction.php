@@ -6,9 +6,8 @@ use IndodanaCommon\IndodanaCommon;
 use IndodanaCommon\IndodanaConstant;
 use IndodanaCommon\IndodanaLogger;
 use Magento\Framework\App\Helper\AbstractHelper;
-use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\Framework\Filesystem;
+use Indodana\PayLater\Model\LogDirInitializer;
 
 class Transaction extends AbstractHelper implements IndodanaInterface
 {
@@ -33,7 +32,7 @@ class Transaction extends AbstractHelper implements IndodanaInterface
     Data $helper,
     \Magento\Customer\Api\CustomerRepositoryInterface $customerRepositoryInterface,
     \Magento\Framework\UrlInterface $urlInterface,
-    Filesystem $filesystem,
+    LogDirInitializer $logDirInitializer,
     \Magento\Catalog\Helper\ImageFactory $imageHelperFactory,
     \Magento\Store\Model\StoreManagerInterface $storeManager,
     \Magento\Directory\Model\Currency $currency
@@ -45,15 +44,6 @@ class Transaction extends AbstractHelper implements IndodanaInterface
           $this->imageHelperFactory = $imageHelperFactory;
           $this->_storeManager = $storeManager;
           $this->_currency = $currency;
-
-          // IndodanaLogger (packages/common) writes to the INDODANA_LOG_DIR constant. It needs
-          // Magento's log path, which is only known once DI runs, so it is defined here.
-          // Magento's Filesystem creates the directory with the store's configured permissions.
-          if (!defined('INDODANA_LOG_DIR')) {
-            $logDirectory = $filesystem->getDirectoryWrite(DirectoryList::LOG);
-            $logDirectory->create('Indodana');
-            define('INDODANA_LOG_DIR', $logDirectory->getAbsolutePath('Indodana') . DIRECTORY_SEPARATOR);
-          }
   }
 
   public function getIndodanaCommon()

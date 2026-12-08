@@ -4,19 +4,21 @@ namespace Indodana\PayLater\Controller\Index;
 
 use Exception;
 use Indodana\PayLater\Helper\Transaction;
+use Indodana\PayLater\Model\LogDirInitializer;
 use IndodanaCommon\IndodanaLogger;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\App\Action\Context;
-use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\JsonFactory;
 
-class Paymentoptions extends \Magento\Framework\App\Action\Action implements HttpGetActionInterface, HttpPostActionInterface
+class Paymentoptions extends \Magento\Framework\App\Action\Action implements HttpPostActionInterface
 {
     private const DEFAULT_ERROR_MESSAGE = 'Nilai transaksi Anda tidak sesuai dengan ketentuan penggunaan Indodana Paylater';
 
     public function __construct(
         Context $context,
+        // Not used directly: defines INDODANA_LOG_DIR for IndodanaLogger
+        LogDirInitializer $logDirInitializer,
         private readonly JsonFactory $jsonResultFactory,
         private readonly Transaction $transaction,
         private readonly CheckoutSession $checkoutSession
